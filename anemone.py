@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Anemone 1.994 (https://ssb22.user.srcf.net/anemone)
+Anemone 1.995 (https://ssb22.user.srcf.net/anemone)
 (c) 2023-26 Silas S. Brown.  License: Apache 2
 
 To use this module, either run it from the command
@@ -239,6 +239,7 @@ def get_argument_parser():
     return args
 
 import time, sys, os, re, json, traceback, tempfile, difflib
+import unicodedata
 
 if __name__ == "__main__" and "--version" in sys.argv:
     print (generator)
@@ -625,7 +626,7 @@ class Run():
             if want_pids[markerDxToWantPidDx[i]] in extractor.id_to_content:
                 tag,content = extractor.id_to_content[want_pids[markerDxToWantPidDx[i]]]
                 content = ''.join(content).strip()
-                rTxt.append(TagAndText(tag,content_fixes(content)))
+                rTxt.append(TagAndText(tag,content_fixes(content,R)))
                 if want_pids[markerDxToWantPidDx[i]] in want_pids[:markerDxToWantPidDx[i]]:
                     warnList = [str(x+1) for x in range(len(markers))
                                 if x in markerDxToWantPidDx
@@ -1498,12 +1499,25 @@ allowedInlineTags={
     'em':'em', 'i':'em'}
 assert 'rt' not in allowedInlineTags, "if allowing this, need to revise rt suppression logic" # and would have to rely on rp parens for most readers, so if a text has a LOT of ruby it could get quite unreadable
 
-def content_fixes(content:str) -> str:
+def content_fixes(content:str, R) -> str:
     """Miscellaneous fixes for final XML/XHTML
     to work around some issues with readers"""
     content = easyReader_em_fix(content)
     content = re.sub('(?<=[A-Za-z])(\xb7|\u02b9)(?=[A-Za-z])',r'',content) # pronunciation diacritics that have caused trouble for screen readers and Braille displays on FSReader (regex: only in alphabetic languages)
-    content = re.sub('( *</?br> *)+',' <br />',content) # allow line breaks inside paragraphs, in case any in mid-"sentence", but collapse them because readers typically add extra space to each, plus add a space beforehand in case any reader doesn't render the linebreak (e.g. EasyReader 10 in a sentence span)
+    # In German the equivalent is to use dot-below:
+    if R.lang.startswith("de"): # TODO: or "gsw", "bar" ?
+        content=''.join(
+            (c if ord(c)<=255 else ''.join(
+                d for d in unicodedata.normalize('NFKD',c)
+                if not unicodedata.combining(d)))
+            for c in content)
+    content = re.sub(r'(\s*</?br>\s*)+',' <br />',content) # allow line breaks inside paragraphs, in case any in mid-"sentence", but collapse them because readers typically add extra space to each, plus add a space beforehand in case any reader doesn't render the linebreak (e.g. EasyReader 10 in a sentence span)
+    # Bug workaround for EasyReader 2026.02:
+    if R.daisy3 and len([c for c in content.split(' <br />')
+                         if c.strip()]) > 2:
+        content='<linegroup>'+'\n'.join(
+            f'<line>{c}</line>' for c in content.split(
+                ' <br />') if c.strip())+'</linegroup>'
     return content
 
 def easyReader_em_fix(content:str) -> str:
