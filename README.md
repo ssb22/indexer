@@ -123,11 +123,15 @@ If using the module, you can additionally set the options `warning_callback`, `i
 
 * EDRLab Thorium Reader (Windows, Mac and GNU/Linux): is able to open the ZIP and play the audio while highlighting the paragraphs in a ‘full audio plus full text’ book, both Daisy 2 and Daisy 3.  Still works in very large books but loading is slow.  Version 2.4 might be more responsive than version 3.0.
 
+  * Note: the iOS app by Readium differs from EDRLab's program. Readium's Thorium Reader for iOS does **not** support DAISY.
+
 * Dolphin EasyReader 10 (Windows): is able to play audio while highlighting paragraphs in both Daisy 2 and Daisy 3, but ZIP needs to be unpacked separately and NCC or OPF file opened.  Very large (1 GB+) books can cause the program to crash when Search is used.
 
 * JAWS FSReader 3 (Windows): is able to play audio while highlighting paragraphs in both Daisy 2 and Daisy 3, but ZIP needs to be unpacked separately and NCC or OPF file opened; may work better without JAWS running; synchronisation with audio seems to require `--mp3-recode`; images are not scaled to fit; tested working with a Braille display and audio speed changes; not tested with very large books (1GB+)
 
-* HumanWare Brailliant: does not show text if there is audio (hopefully it can still be used for navigation); ZIP needs to be unpacked; tested both Daisy 2 and Daisy 3 (which the device calls "Niso" format).  The 2025 manual says the newer version of the firmware starts by loading the text and can switch to audio via Space + Dots 2-3-5-6 or a Context menu option.
+* Voice Dream Reader (iOS): open via browser downloads, long-press zip & Open With; subscription is required to play audio and it uses a computer voice whenever there's text, ignoring any audio supplied by the DAISY unless it's audio-only.  The Android fork Legere Reader likely has the same problem.
+
+* HumanWare Brailliant: did not show text if there is audio (2025 update: now does not play audio if there is text, the switching commands in the new manual don't work and user is awaiting a further fix from HumanWare); ZIP needs to be unpacked; tested both Daisy 2 and Daisy 3 (which the device calls "Niso" format)
 
 * Pronto Notetaker: ZIP needs to be unpacked to a “Daisy” folder on SD or USB, and the device just plays the audio; tested only with Daisy 2
 
