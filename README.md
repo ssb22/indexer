@@ -123,7 +123,7 @@ If using the module, you can additionally set the options `warning_callback`, `i
 
 * EDRLab Thorium Reader (Windows, Mac and GNU/Linux): is able to open the ZIP and play the audio while highlighting the paragraphs in a ‘full audio plus full text’ book, both Daisy 2 and Daisy 3.  Still works in very large books but loading is slow.  Version 2.4 might be more responsive than version 3.0.
 
-  * Note: the iOS app by Readium differs from EDRLab's program. Readium's Thorium Reader for iOS does **not** support DAISY.
+  * Note: the iOS app by Readium differs from EDRLab's main program: Thorium Reader for iOS does **not** support DAISY.
 
 * Dolphin EasyReader 10 (Windows): is able to play audio while highlighting paragraphs in both Daisy 2 and Daisy 3, but ZIP needs to be unpacked separately and NCC or OPF file opened.  Very large (1 GB+) books can cause the program to crash when Search is used.
 
