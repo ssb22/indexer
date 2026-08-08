@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Anemone 1.995 (https://ssb22.user.srcf.net/anemone)
+Anemone 1.996 (https://ssb22.user.srcf.net/anemone)
 (c) 2023-26 Silas S. Brown.  License: Apache 2
 
 To use this module, either run it from the command
@@ -35,7 +35,13 @@ def anemone(*files,**options) -> list[str]:
     of the name of a JSON file, and/or an HTML
     string instead of the name of an HTML file
     (this can also be done on the command line
-    with careful quoting).
+    with careful quoting): if image URLs are not
+    absolute, they are assumed to be files on the
+    local disk (ignored if not found), or you can
+    pass in a dictionary called images that maps
+    href to binary data (overriding image_attribute
+    if img src occurs to any one of them, e.g. to
+    unpack selected files from an existing EPUB).
 
     Additionally, you can set the options
     warning_callback, info_callback and/or
@@ -320,7 +326,7 @@ class Run():
   def __init__(self,*inFiles,**kwargs):
     R = self
     R.audioData,R.filenameTitles,R.filenameExt = [],[],[]
-    R.jsonData = []
+    R.jsonData,R.images = [],{}
     R.textData,R.htmlData = [],[]
     R.imageFiles,R.outputFile = [],None
     R.warnings = []
@@ -399,7 +405,7 @@ class Run():
         elif delimited(f,'<','>'):
             fToShow = fOrig
             if len(fToShow) > 103:
-                fToShow = fToShow[:50]+"..."+fToShow[-50:]
+                fToShow = f"{fToShow[:50]}...{fToShow[-50:]}"
             if f in htmlSeen: error(f"Duplicate HTML input documents: {htmlSeen[f]} (document {R.htmlData.index(f)+1}) and {fToShow} (document {len(R.htmlData)+1})")
             R.htmlData.append(f)
             htmlSeen[f] = fToShow
@@ -784,6 +790,7 @@ class Run():
     R.progress_loopStart(len(R.imageFiles),15)
     for n,u in enumerate(R.imageFiles):
         writestr(f'{n+1}{u[u.rindex("."):]}',
+                 R.images[u] if u in R.images else
                  fetch(u,R.cache,R.refresh,
                        R.refetch,R.delay,
                        R.user_agent,R.retries,R)
@@ -1340,10 +1347,12 @@ class PidsExtractor:
         # ok, it's a tag:
         tag=tagRewrite.get(t.name,t.name)
         attrs = t.attrs
-        imgURL = attrs.get(self.R.image_attribute,None)
+        if tag=="img" and "src" in attrs and attrs["src"] in self.R.images: imgURL = attrs["src"]
+        else: imgURL = attrs.get(self.R.image_attribute,None)
         if imgURL and (re.match(
                 "https?://.*[.][^/]*$",
-                imgURL)or os.path.isfile(imgURL)):
+                imgURL) or imgURL in self.R.images
+                       or os.path.isfile(imgURL)):
             # Write the 'img' markup for the DAISY document.
             # Will be moved to after the paragraph by text_htm
             # because DAISY images cannot occur inside paragraphs.
@@ -1512,7 +1521,7 @@ def content_fixes(content:str, R) -> str:
                 if not unicodedata.combining(d)))
             for c in content)
     content = re.sub(r'(\s*</?br>\s*)+',' <br />',content) # allow line breaks inside paragraphs, in case any in mid-"sentence", but collapse them because readers typically add extra space to each, plus add a space beforehand in case any reader doesn't render the linebreak (e.g. EasyReader 10 in a sentence span)
-    # Bug workaround for EasyReader 2026.02:
+    # Bug workaround for EasyReader v2026.02:
     if R.daisy3 and len([c for c in content.split(' <br />')
                          if c.strip()]) > 2:
         content='<linegroup>'+'\n'.join(
