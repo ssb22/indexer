@@ -25,7 +25,7 @@ fi
 
 cd "$APP_WORKSPACE"
 
-sed -e 's/tagetSdkVersion="[0-9]*"/targetSdkVersion="35"/' < AndroidManifest.xml > n && mv n AndroidManifest.xml
+if ! grep 'android:exported="true"' AndroidManifest.xml >/dev/null; then sed 's/tagetSdkVersion="[0-9]*"/targetSdkVersion="35"/;s/<activity/<activity android:exported="true"/' < AndroidManifest.xml > n && mv n AndroidManifest.xml; fi # update from earlier versions
 
 rm -rf bin gen && mkdir bin gen
 "$BUILD_TOOLS"/aapt package -v -f -I "$PLATFORM"/android.jar -M AndroidManifest.xml -A assets -S res -m -J gen -F bin/resources.ap_
