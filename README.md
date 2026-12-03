@@ -127,7 +127,7 @@ If using the module, you can additionally set the options `warning_callback`, `i
 
 * Dolphin EasyReader 10 (Windows): is able to play audio while highlighting paragraphs in both Daisy 2 and Daisy 3, but ZIP needs to be unpacked separately and NCC or OPF file opened.  Very large (1 GB+) books can cause the program to crash when Search is used.
 
-* JAWS FSReader 3 (Windows): is able to play audio while highlighting paragraphs in both Daisy 2 and Daisy 3, but ZIP needs to be unpacked separately and NCC or OPF file opened; may work better without JAWS running; synchronisation with audio seems to require `--mp3-recode`; images are not scaled to fit; tested working with a Braille display and audio speed changes; not tested with very large books (1GB+)
+* JAWS FSReader 3 (Windows): is able to play audio while highlighting paragraphs in both Daisy 2 and Daisy 3, but ZIP needs to be unpacked separately and NCC or OPF file opened; may work better without JAWS running; synchronisation with audio seems to require `--mp3-recode`; images are not scaled to fit; tested working with a Braille display and audio speed changes; not tested with very large books (1GB+); is not able to synchronise the audio to the current paragraph after you use the Find Text option.  (The earlier FSReader 2 tried to do so but frequently landed a few paragraphs before.)
 
 * Voice Dream Reader (iOS): open via browser downloads, long-press zip & Open With; subscription is required to play audio and it uses a computer voice whenever there's text, ignoring any audio supplied by the DAISY unless it's audio-only.  The Android fork Legere Reader likely has the same problem.
 
