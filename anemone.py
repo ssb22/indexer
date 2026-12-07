@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Anemone 1.996 (https://ssb22.user.srcf.net/anemone)
+Anemone 1.997 (https://ssb22.user.srcf.net/anemone)
 (c) 2023-26 Silas S. Brown.  License: Apache 2
 
 To use this module, either run it from the command
@@ -197,6 +197,21 @@ into it (or if passing the option into the anemone
 module, you may use a list of tuples).  All
 headings are pushed down one level and book name
 headings are added at top level.""")
+    args.add_argument("--chapVss-to-pageNo",
+                      action="store_true",help="""
+When encountering chapter and verse numbers, make
+non-standard use of the DAISY page-number facility
+to enable direct navigation to these on readers that
+do not have a usable find-in-text function, as has
+been done by at least one publisher in Japan.  The
+verse numbers are 0-padded according to maximum length,
+and so are the chapter numbers if bookNo is set.
+(For successful chapter:verse detection, verse numbers
+must be incremental at start of each marker after the
+first number which is assumed to be chapter.)""")
+    args.add_argument("--bookNo",default=0,help="""
+The book number of the first book in --merge-books,
+for use if you have --chapVss-to-pageNo set""")
     args.add_argument("--chapter-titles",
                       default="",help="""
 Comma-separated list of titles to use for chapters
@@ -346,7 +361,7 @@ class Run():
                       for k,v in kwargs.items()
                       if type(v) not in [str,int,float,type(None)]) # (None means keep the default from parse_args; boolean and bytes we might as well handle directly; list e.g. merge_books should bypass parser; ditto session object for cache, a type we can't even name here if requests_cache is not installed)
     # Ensure numeric arguments are not strings (since at least some versions of argparse will return strings if defaults overridden)
-    for k in ['delay','retries','max_threads']:
+    for k in ['delay','retries','max_threads','bookNo']:
         try: R.__dict__[k] = float(R.__dict__[k])
         except ValueError: error(f"{k} must be a number")
     R.__dict__['retries'] = int(R.__dict__['retries']) # "2.0" OK but "2.1" would loop if not take int
@@ -825,14 +840,14 @@ class Run():
     """Gets headings from recordingTexts for the
     DAISY's NCC / OPF data"""
     R = self
-    ret = [] ; cvChaps = [] ; chapNo = 0
+    ret = [] ; cvChaps = [] ; cvPages = [] ; bookNo,chapNo = R.bookNo,0
     for t in recordingTexts:
         chapNo += 1
         if R.bookTitlesAndNumChaps and chapNo==R.bookTitlesAndNumChaps[0][1]+1:
             del R.bookTitlesAndNumChaps[0]
             if not R.bookTitlesAndNumChaps:
                 error("merge-books did not account for all files (check the counts)")
-            chapNo = 1
+            chapNo = 1 ; bookNo += 1
         if not isinstance(t,
                           TextsAndTimesWithPages):
             if R.bookTitlesAndNumChaps and chapNo==1: error("merge-books with non-HTML not yet implemented")
@@ -935,6 +950,7 @@ class Run():
                 textsAndTimes[first]=TagAndText(textsAndTimes[first].tag,f"{chapterNumberText}:{'' if re.match(chr(92)+'s*[1-9]',textsAndTimes[first].text) else '1 '}{re.sub('^'+chr(92)+'s*([1-9][0-9]*)( |'+chr(0x202F)+'|'+chr(0xA0)+')*',chr(92)+'1 '+chr(92)+'2 ',textsAndTimes[first].text)}") # (1st vs might not be 1)
                 for f in range(first+2,len(textsAndTimes),2):
                     textsAndTimes[f]=TagAndText(textsAndTimes[f].tag,re.sub("([1-9][0-9]*)( |\u202F|\xA0)*",chapterNumberText+r":\1 \2 ",textsAndTimes[f].text,1))
+                for f in range(first,len(textsAndTimes),2): cvPages.append((pages,bookNo,chapNo,(f-first)//2+v2-1,f//2))
                 cvChaps.append(len(ret)+1)
         if R.bookTitlesAndNumChaps:
             chapHeadings=[
@@ -953,6 +969,9 @@ class Run():
         ret.append(chapHeadings)
     if len(R.bookTitlesAndNumChaps)>1 or R.bookTitlesAndNumChaps and not chapNo==R.bookTitlesAndNumChaps[0][1]: R.warning("merge-books specified more files than given")
     if len(cvChaps) not in [0,len(ret)]: R.warning(f"Verse-indexed only {len(cvChaps)} of {len(ret)} chapters.  Missing: {', '.join(str(i) for i in range(1,len(ret)+1) if i not in cvChaps)}")
+    if R.chapVss_to_pageNo:
+        needBookNo = any(b for _,b,_,_,_ in cvPages)
+        for pages,bookNo,chapNo,verseNo,ptr in cvPages: pages.append(PageInfo(ptr,f"{bookNo if needBookNo else ''}{chapNo:0{max(len(str(c)) for _,_,c,_,_ in cvPages) if needBookNo else 1}d}{verseNo:0{max(len(str(v)) for _,_,_,v,_ in cvPages)}d}"))
     return ret
   def ncc_html(self, headings = [],
              hasFullText:bool = False,
