@@ -33,7 +33,7 @@ def test_json_transcript(wav):
     assert re.search(b'<audio src="0001.mp3" clipBegin="0:00:01.500" clipEnd="0:00:03.0[0-9][0-9]" id="aud1.2" />',smil) # 1.0 = h1
     assert b'<level1><h1 id="p1">Script 1</h1>' in xml
 def test_images(wav):
-    anemone.anemone(wav,'<h1 data-pid="T">heading</h1><img data-zoom="http://ssb22.user.srcf.net/dorset.jpg"><p data-pid="U">para</p>','{"markers":[{"id":"T","time":"1"},{"id":"U","time":"2"}]}','test_daisy.zip',warnings_are_errors=True,daisy3=True)
+    anemone.anemone(wav,'<h1 data-pid="T">heading</h1><img data-zoom="http://ssb22.gitlab.io/dorset.jpg"><p data-pid="U">para</p>','{"markers":[{"id":"T","time":"1"},{"id":"U","time":"2"}]}','test_daisy.zip',warnings_are_errors=True,daisy3=True)
     xml = zipfile.ZipFile("test_daisy.zip","r").open('0001.xml').read()
     os.remove("test_daisy.zip")
     assert b'</h1><p><imggroup><img src="1.jpg" id="i0" /></imggroup></p>' in xml

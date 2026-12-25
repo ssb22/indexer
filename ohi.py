@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 # (works in both Python 2 and Python 3)
 
-# Offline HTML Indexer v1.34 (c) 2013-15,20,23-24 Silas S. Brown.
+# Offline HTML Indexer v1.35 (c) 2013-15,20,23-24,26 Silas S. Brown.
 
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -215,7 +215,7 @@ def hashReload(footer):
         if i==-1: return footer
         footer = footer[:i]+'<a onclick="document.forms[0].q.value=\''+footer[i+len(strToFind):footer.index('"',i+len(strToFind))]+'\';jump()" href="index.html#'+footer[i+len(strToFind):]
 
-open(outdir+os.sep+"index.html","w").write("""%s<script><!--
+open(outdir+os.sep+"index.html","w").write(r"""%s<script><!--
 function jump() {
   var val=document.forms[0].q.value; %s
   location.href=%s(%s,val)+".html#"+val
