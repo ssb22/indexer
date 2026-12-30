@@ -112,7 +112,7 @@ def onix_product(url,title:str,lang_iso:str="en",
     </TitleDetail>
     {f'''<Contributor>
       <ContributorRole>A01</ContributorRole>
-      <{'Corporate' if authorIsCorporate else 'Person'}Name>{author}</{'Corporate' if authorIsCorporate else 'Person'}Name>
+      <{'Corporate' if authorIsCorporate else 'Person'}Name>{E(author)}</{'Corporate' if authorIsCorporate else 'Person'}Name>
     </Contributor>''' if author else '<NoContributor/>'}
     <NoEdition/>
     <Language>
@@ -134,7 +134,7 @@ def onix_product(url,title:str,lang_iso:str="en",
     {f'''<Subject>
       <SubjectSchemeIdentifier>20</SubjectSchemeIdentifier>
       <SubjectHeadingText>{E(keywords)}</SubjectHeadingText>
-    </Subject>''' if deweyCode and deweyTxt else ''}
+    </Subject>''' if keywords else ''}
   </DescriptiveDetail>
   {f'''<CollateralDetail>
     <TextContent>
@@ -243,16 +243,17 @@ def main():
    if not args.publisher: args.publisher = args.sender
    if not args.copyright: args.copyright = args.publisher
    print(onix_message([onix_product(
-      args.url,args.title,args.lang,args.date,
-      args.author,args.authorIsCorporate,
-      idCode,idType,
-      args.issn,args.issnTitlePrefix,args.issnTitleWithoutPrefix,
-      args.deweyCode,args.deweyTxt,
-      args.bisacHeadings.split(','),args.keywords,
-      args.synopsis,
-      args.hasImageDescriptions,
-      args.publisher,args.copyright,
-      args.website)],args.sender,args.contact,args.phone,args.email))
+      args.url,args.title,lang_iso=args.lang,
+      author=args.author,authorIsCorporate=args.authorIsCorporate,
+      date=args.date,idCode=idCode,idType=idType,
+      issn=args.issn,issnTitlePrefix=args.issnTitlePrefix,
+      issnTitleWithoutPrefix=args.issnTitleWithoutPrefix,
+      deweyCode=args.deweyCode,deweyTxt=args.deweyTxt,
+      bisacHeadings=args.bisacHeadings.split(',') if args.bisacHeadings else [],
+      keywords=args.keywords,synopsis=args.synopsis,
+      hasImageDescriptions=args.hasImageDescriptions,
+      publisher=args.publisher,copyright=args.copyright,
+      publisherWebsite=args.website)],args.sender,args.contact,args.phone,args.email))
 
 if __name__=="__main__": main()
 
