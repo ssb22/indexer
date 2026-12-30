@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Anemone 1.997 (https://ssb22.user.srcf.net/anemone)
+Anemone 1.998 (https://ssb22.user.srcf.net/anemone)
 (c) 2023-26 Silas S. Brown.  License: Apache 2
 
 To use this module, either run it from the command
@@ -62,6 +62,7 @@ def anemone(*files,**options) -> list[str]:
     try:
         R=Run(*files,**options)
         R.check() ; R.import_libs(files)
+        if R.key_pem and not callable(R.key_pem): R.load_keys()
         R.set_thread_limit()
         R.write_all(R.get_texts())
         return R.warnings
@@ -237,6 +238,21 @@ be taken from the full chapter titles instead.""")
     args.add_argument("--chapter-heading-level",default=1,help="Heading level to use for chapters that don't have titles")
     args.add_argument("--warnings-are-errors",action="store_true",help="Treat warnings as errors")
     args.add_argument("--ignore-chapter-skips",action="store_true",help="Don't emit warnings or errors about chapter numbers being skipped")
+    args.add_argument("--key-pem",help="""
+Filename or value of PEM private signing key,
+if desired.  DAISY readers will not verify the
+signature, but you can add one anyway if you
+want to be able to verify it yourself later.
+Alternatively, use Anemone as a library and
+pass in a callable to sign a digest (this
+allows AWS/boto3/TPM/etc setups, results in
+simpler DER signature instead of p7s)""")
+    # To create key: openssl req -x509 -newkey rsa:4096 -sha256 -days 3650 -nodes -keyout daisy-signing.key -out daisy-signing.crt -subj "/O=OurOrganisation/CN=OurOrg DAISY Publication Signing" -addext "keyUsage=critical,digitalSignature" -addext "extendedKeyUsage=codeSigning"
+    # To verify, after unpacking the zip: openssl cms -verify -binary -inform DER -in SHA256sums.p7s -content SHA256sums.txt -CAfile daisy-signing.crt -purpose any && sha256sum -c SHA256sums.txt
+    # or if using callable: openssl dgst -sha256 -verify public-key -signature SHA256sums.sig SHA256sums.txt && sha256sum -c SHA256sums.txt # (on AWS, public-key bytes = s11n.load_der_public_key(boto3.client("kms",region_name="eu-west-2").get_public_key(KeyId=KEY_ID)["PublicKey"]).public_bytes(encoding=s11n.Encoding.PEM,format=s11n.PublicFormat.SubjectPublicKeyInfo) , where KEY_ID = "arn:aws:kms:eu-west-2:123456789012:key/your-key-id" or whatever, but that's not enough to make p7s as need certificate also, and need to check which algorithm works with which cert)
+    # example callable for AWS: lambda digest:boto3.client("kms",region_name="eu-west-2").sign(KeyId=KEY_ID,Message=digest,MessageType="DIGEST",SigningAlgorithm="ECDSA_SHA_256")["Signature"]
+    args.add_argument("--cert-pem",help="""
+Filename or value of PEM certificate to go with --key-pem (required if using a file or value key, not if using a callable)""")
     args.add_argument("--dry-run",action="store_true",help="Don't actually output DAISY, just check the input and parameters")
     args.add_argument("--version",action="store_true",help="Just print version number and exit (takes effect only if called from the command line)")
 
@@ -490,6 +506,7 @@ class Run():
     if not re.sub("[._-]","",filename.replace("daisy","")): R.warning(f"Output filename {outRpt} does not seem to contain any meaningful publication identifier")
     if re.search('[%&?@*#{}<>!:+`=|$]',filename): R.warning(f"Output filename {outRpt} contains characters not allowed on Microsoft Windows")
     if re.search('[ "'+"']",filename): R.warning(f"Space or quote in output filename may complicate things for command-line users: {outRpt}")
+    if not callable(R.key_pem) and (not R.cert_pem) ^ (not R.key_pem): error("cert_pem and key_pem must both be given, not just one (unless using a callable key_pem)")
   def set_thread_limit(self) -> None:
     "Set max_threads for MP3 recoding or speech recognition"
     if self.max_threads:
@@ -504,6 +521,7 @@ class Run():
        no audio, we won't need Mutagen."""
     R = self
     global mutagen, BeautifulSoup
+    global sha256,load509,hashes,s11n,pkcs7
     if R.audioData and any(R.audioData):
         try: import mutagen, mutagen.mp3
         except ImportError: error('Anemone needs the Mutagen library to determine play lengths.\nPlease do: pip install mutagen\nIf you are unable to use pip, it may also work to download mutagen source and move its "mutagen" directory to the current directory.')
@@ -518,6 +536,20 @@ class Run():
         check_we_got_LAME()
     if R.auto_markers_model and not which('whisper-cli'):
         error("auto-markers-model requires whisper-cli in PATH")
+    if R.key_pem:
+        try:
+            from hashlib import sha256
+            if callable(R.key_pem): pass # won't need cryptography library if a callback signs it
+            else:
+                from cryptography.x509 import load_pem_x509_certificate as load509
+                from cryptography.hazmat.primitives import hashes, serialization as s11n
+                from cryptography.hazmat.primitives.serialization import pkcs7
+        except ImportError: error('Anemone needs the cryptography library for signing (cert_pem, key_pem options), unless using a callback')
+  def load_keys(self):
+      def k(s):
+          if isinstance(s,str): s=s.encode('utf-8')
+          return s if s.lstrip().startswith(b"-----BEGIN ") else open(s,"rb").read()
+      self.cert_pem,self.key_pem = load509(k(self.cert_pem)),s11n.load_pem_private_key(k(self.key_pem),password=None) # try to load as soon as possible in the run rather than error after all recoding
   def warning(self,warningText:str,action:str="") -> None:
     """Logs a warning (or an error if
        warnings_are_errors is set)"""
@@ -716,12 +748,11 @@ class Run():
         Path(d).mkdir(parents=True,exist_ok=True)
     z = ZipFile(R.outputFile,"w",ZIP_DEFLATED,
                 True)
-    R.dataSectors = R.catalogueEntries = 0
+    R.dataSectors = R.catalogueEntries = 0 ; sums = []
     def writestr(n,s):
-        if isinstance(s,str):
-            L = len(s.encode('utf-8'))
-        else: L = len(s) # bytes or bytearray
-        R.dataSectors += (L+2047)//2048 # ISO 9660 sectors on a CD-ROM
+        if isinstance(s,str): s=s.encode('utf-8')
+        if R.key_pem: sums.append(f"{sha256(s).hexdigest()}  {n}\n")
+        R.dataSectors += (len(s)+2047)//2048 # ISO 9660 sectors on a CD-ROM
         R.catalogueEntries += 1
         # Although 50+ files per catalogue sector is possible on 8.3, RockRidge can reduce this to 8, and Joliet adds a separate directory so we'd better double the expected number of cat sectors
         # Also 16 sectors are unused before start
@@ -834,6 +865,11 @@ class Run():
                 t,TextsAndTimesWithPages) else [])
              for t in recordingTexts])))
     if not R.daisy3: writestr('er_book_info.xml',D(er_book_info(durations))) # not DAISY standard but EasyReader can use this
+    if R.key_pem:
+        sumsB = ''.join(sums).encode('utf-8')
+        writestr('SHA256sums.txt',sumsB)
+        if callable(R.key_pem): writestr('SHA256sums.sig',R.key_pem(sha256(sumsB).digest()))
+        else: writestr('SHA256sums.p7s',pkcs7.PKCS7SignatureBuilder().set_data(sumsB).add_signer(R.cert_pem,R.key_pem,hashes.SHA256()).sign(s11n.Encoding.DER,[pkcs7.PKCS7Options.DetachedSignature,pkcs7.PKCS7Options.Binary]))
     z.close()
     R.info(f"Wrote {R.outputFile}")
   def getHeadings(self,recordingTexts) -> list:
