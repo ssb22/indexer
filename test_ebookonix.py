@@ -51,6 +51,7 @@ def test_command_line_dewey_without_keywords(command_line):
     ("2434-561X", "9772434561006"),
     ("2434-561x", "9772434561006"),
     ("0028-0836", "9770028083002"),
+    ("1932-6203", "9771932620000"),
 ])
 def test_ensure_issn_is_13_valid(issn, expected):
     assert ebookonix.ensureIssnIs13(issn) == expected
