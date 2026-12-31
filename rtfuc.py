@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 r"""
-rtfuc v1.1
-(c) 2024 Silas S. Brown.  License: Apache 2
+rtfuc v1.2
+(c) 2024,2026 Silas S. Brown.  License: Apache 2
 
 Removes unnecessary \uc1 codes from RTF files
 (to work around catdoc issue described by Ubuntu bug 2076244)

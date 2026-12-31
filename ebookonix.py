@@ -1,5 +1,5 @@
 """
-ebookonix v0.7 (c) 2025-26 Silas S. Brown.  License: Apache 2
+ebookonix v0.8 (c) 2025-26 Silas S. Brown.  License: Apache 2
 Generate ONIX XML for zero-cost e-books.
 Run from the command line to generate XML for a single book.
 Or use as a module (see doc strings).
