@@ -27,7 +27,7 @@ def rtfuc(in_rtf: bytes) -> bytes:
                         m.group()): # unneeded \uc
                 return b""
             elif re.match(br"\\uc", m.group()):
-                self.uc = int(m.group[3:])
+                self.uc = int(m.group()[3:])
                 return m.group()
             codepoint = int(m.group()[2:-1])
             if self.uc == 1:
