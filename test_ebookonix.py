@@ -44,3 +44,18 @@ def test_command_line_keywords_without_dewey(command_line):
 def test_command_line_dewey_without_keywords(command_line):
     xml = command_line("--deweyCode", "823", "--deweyTxt", "English fiction")
     assert [s.text for s in xml.findall(".//{*}SubjectSchemeIdentifier")] == ["01"]
+
+@pytest.mark.parametrize("issn,expected", [
+    ("2049-3630", "9772049363002"),
+    ("0378-5955", "9770378595002"),
+    ("2434-561X", "9772434561006"),
+    ("2434-561x", "9772434561006"),
+    ("0028-0836", "9770028083002"),
+])
+def test_ensure_issn_is_13_valid(issn, expected):
+    assert ebookonix.ensureIssnIs13(issn) == expected
+
+@pytest.mark.parametrize("issn", ["2049-3631", "0378-5950", "2434-5610"])
+def test_ensure_issn_is_13_invalid_checksum(issn):
+    with pytest.raises(Exception, match="wrong ISSN-8 checksum"):
+        ebookonix.ensureIssnIs13(issn)

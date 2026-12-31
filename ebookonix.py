@@ -202,7 +202,7 @@ def ensureIssnIs13(issn:str) -> str:
    "Ensures that an ISSN code is in ISSN-13 format as required by ONIX"
    issn = issn.replace("-","")
    if len(issn)==8:
-      if not str(11-(sum(int(a)*b for a,b in zip(issn[:7],range(8,1,-1)))%11)).replace('10','X')==issn[7]:
+      if not str((11-(sum(int(a)*b for a,b in zip(issn[:7],range(8,1,-1)))%11))%11).replace('10','X')==issn[7].upper():
          raise Exception(f"wrong ISSN-8 checksum in {issn}")
       issn = "977"+issn[:7]
       return f"{issn}00{(10-(sum(int(c)*(3 if i%2 else 1) for i,c in enumerate(issn))%10))%10}"
