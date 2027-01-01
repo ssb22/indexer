@@ -8,7 +8,7 @@ test_ohi_latex:
 	echo kǎoyàn|python3 ohi_latex.py --dry-run
 	grep '\\kao3\\yan4' index.tex >/dev/null
 test_anemone:
-	ruff check anemone.py
+	ruff check anemone.py test_anemone.py
 	python3 -m pytest test_anemone.py
 test_ebookonix:
 	ruff check ebookonix.py

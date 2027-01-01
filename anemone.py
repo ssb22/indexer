@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-Anemone 1.998 (https://ssb22.user.srcf.net/anemone)
-(c) 2023-26 Silas S. Brown.  License: Apache 2
+Anemone 1.999 (https://ssb22.user.srcf.net/anemone)
+(c) 2023-27 Silas S. Brown.  License: Apache 2
 
 To use this module, either run it from the command
 line, or import it and use the anemone() function.
@@ -140,7 +140,14 @@ path name for the URL-fetching cache (default
 string if you don't want to save anything); when
 using anemone as a module, you can instead pass in
 a requests_cache session object if you want that
-to do it instead""")
+to do it instead, which means you can use different
+backends and set expiry (the default directory-based
+cache assumes manual clean)""")
+    args.add_argument("--cache-recoded",
+                      action="store_true",help="""
+Store recoded MP3s in cache to save rerunning the
+recoder.  Cached recoding is used if SHA256 of
+original audio matches.  Requires cache to be set.""")
     args.add_argument("--reload",dest="refetch",
                       action="store_true",help="""
 if images etc have already been fetched from URLs,
@@ -276,12 +283,15 @@ def get_argument_parser():
     return args
 
 import time, sys, os, re, json, traceback, tempfile, difflib
-import unicodedata
 
 if __name__ == "__main__" and "--version" in sys.argv:
     print (generator)
     raise SystemExit
 
+from hashlib import sha256
+import unicodedata
+from xml.etree import ElementTree as ET
+from datetime import datetime, timedelta, timezone
 import textwrap, inspect
 from collections import namedtuple as NT
 from functools import reduce
@@ -521,7 +531,7 @@ class Run():
        no audio, we won't need Mutagen."""
     R = self
     global mutagen, BeautifulSoup
-    global sha256,load509,hashes,s11n,pkcs7
+    global load509,hashes,s11n,pkcs7
     if R.audioData and any(R.audioData):
         try: import mutagen, mutagen.mp3
         except ImportError: error('Anemone needs the Mutagen library to determine play lengths.\nPlease do: pip install mutagen\nIf you are unable to use pip, it may also work to download mutagen source and move its "mutagen" directory to the current directory.')
@@ -538,7 +548,6 @@ class Run():
         error("auto-markers-model requires whisper-cli in PATH")
     if R.key_pem:
         try:
-            from hashlib import sha256
             if callable(R.key_pem): pass # won't need cryptography library if a callback signs it
             else:
                 from cryptography.x509 import load_pem_x509_certificate as load509
@@ -751,6 +760,7 @@ class Run():
     R.dataSectors = R.catalogueEntries = 0 ; sums = []
     def writestr(n,s):
         if isinstance(s,str): s=s.encode('utf-8')
+        if n.endswith((".html",".smil",".xml",".opf",".ncx")): ET.fromstring(s) # checks validity
         if R.key_pem: sums.append(f"{sha256(s).hexdigest()}  {n}\n")
         R.dataSectors += (len(s)+2047)//2048 # ISO 9660 sectors on a CD-ROM
         R.catalogueEntries += 1
@@ -985,7 +995,7 @@ class Run():
                                        if not textsAndTimes[f].text))]: # looks like we're dealing with consecutive chapter and verse numbers with no other headings, so add chapter to the verse numbers for search
                 textsAndTimes[first]=TagAndText(textsAndTimes[first].tag,f"{chapterNumberText}:{'' if re.match(chr(92)+'s*[1-9]',textsAndTimes[first].text) else '1 '}{re.sub('^'+chr(92)+'s*([1-9][0-9]*)( |'+chr(0x202F)+'|'+chr(0xA0)+')*',chr(92)+'1 '+chr(92)+'2 ',textsAndTimes[first].text)}") # (1st vs might not be 1)
                 for f in range(first+2,len(textsAndTimes),2):
-                    textsAndTimes[f]=TagAndText(textsAndTimes[f].tag,re.sub("([1-9][0-9]*)( |\u202F|\xA0)*",chapterNumberText+r":\1 \2 ",textsAndTimes[f].text,1))
+                    textsAndTimes[f]=TagAndText(textsAndTimes[f].tag,re.sub("([1-9][0-9]*)( |\u202F|\xA0)*",chapterNumberText+r":\1 \2 ",textsAndTimes[f].text,count=1))
                 for f in range(first,len(textsAndTimes),2): cvPages.append((pages,bookNo,chapNo,(f-first)//2+v2-1,f//2))
                 cvChaps.append(len(ret)+1)
         if R.bookTitlesAndNumChaps:
@@ -1034,18 +1044,18 @@ class Run():
     {'<meta name="dtb:uid" content=""/>' if R.daisy3 else '<meta content="text/html; charset=utf-8" http-equiv="Content-type" />'}
     {f'<meta name="dtb:totalPageCount" content="{numPages}" />' if R.daisy3 else ''}
     {f'<meta name="dtb:maxPageNumber" content="{maxPageNo}" />' if R.daisy3 else ''}
-    {'' if R.daisy3 else f'<title>{R.title}</title>'}
-    <meta name="dc:creator" content="{R.creator}" />
+    {'' if R.daisy3 else f'<title>{escape(R.title,True)}</title>'}
+    <meta name="dc:creator" content="{deHTML(R.creator,True)}" />
     <meta name="dc:date" content="{R.date}" scheme="yyyy-mm-dd" />
     <meta name="dc:language" content="{R.lang}" scheme="ISO 639" />
-    <meta name="dc:publisher" content="{deHTML(R.publisher)}" />
-    <meta name="dc:title" content="{deHTML(R.title)}" />
+    <meta name="dc:publisher" content="{deHTML(R.publisher,True)}" />
+    <meta name="dc:title" content="{deHTML(R.title,True)}" />
     <meta name="dc:type" content="{"text" if hasFullText or not any(R.audioData) else "sound"}" />
-    <meta name="dc:identifier" content="{R.url}" />
+    <meta name="dc:identifier" content="{deHTML(R.url,True)}" />
     <meta name="dc:format" content="{'ANSI/NISO Z39.86-2005' if R.daisy3 else 'Daisy 2.02'}" />
-    <meta name="ncc:narrator" content="{R.reader}" />
+    <meta name="ncc:narrator" content="{deHTML(R.reader,True)}" />
     <meta name="ncc:producedDate" content="{R.date}" />
-    <meta name="{'dtb' if R.daisy3 else 'ncc'}:generator" content="{generator}" />
+    <meta name="{'dtb' if R.daisy3 else 'ncc'}:generator" content="{deHTML(generator,True)}" />
     <meta name="ncc:charset" content="utf-8" />
     <meta name="ncc:pageFront" content="0" />
     <meta name="ncc:maxPageNormal" content="{maxPageNo}" />
@@ -1065,9 +1075,9 @@ class Run():
     + len(headings)*(2 if hasFullText else 1)
     + len(R.imageFiles)}" />
   </head>
-  {f'<docTitle><text>{R.title}</text></docTitle>'
+  {f'<docTitle><text>{escape(R.title,True)}</text></docTitle>'
     if R.daisy3 else ''}
-  {f'<docAuthor><text>{R.creator}</text></docAuthor>'
+  {f'<docAuthor><text>{escape(R.creator,True)}</text></docAuthor>'
     if R.daisy3 else ''}
   <{'navMap id="navMap"' if R.daisy3 else 'body'}>"""+''.join((f"""
     <navPoint id="s{s+1}" class="{t.hTag}" playOrder="{s+1}">
@@ -1184,9 +1194,9 @@ class Run():
 <!DOCTYPE smil PUBLIC "-//W3C//DTD SMIL 1.0//EN" "http://www.w3.org/TR/REC-smil/SMIL10.dtd">
 <smil>
   <head>
-    <meta name="dc:title" content="{deHTML(R.title)}" />
+    <meta name="dc:title" content="{deHTML(R.title,True)}" />
     <meta name="dc:format" content="Daisy 2.02" />
-    <meta name="ncc:generator" content="{generator}" />
+    <meta name="ncc:generator" content="{deHTML(generator,True)}" />
     <meta name="ncc:timeInThisSmil" content="{hmsTime(totalSecs)}" />
     <layout>
       <region id="textView" />
@@ -1222,7 +1232,7 @@ class Run():
     if R.daisy3
     else '<meta name="dc:format" content="Daisy 2.02" />'}
     <meta name="{'dtb' if R.daisy3
-    else 'ncc'}:generator" content="{generator}" />
+    else 'ncc'}:generator" content="{deHTML(generator,True)}" />
     <meta name="{'dtb' if R.daisy3
     else 'ncc'}:totalElapsedTime" content="{
     hmsTime(totalSecsSoFar)}" />""" + (
@@ -1279,23 +1289,23 @@ class Run():
     return deBlank(f"""<?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE package
   PUBLIC "+//ISBN 0-9673008-1-9//DTD OEB 1.2 Package//EN" "http://openebook.org/dtds/oeb-1.2/oebpkg12.dtd">
-<package xmlns="http://openebook.org/namespaces/oeb-package/1.0/" unique-identifier="{R.url}">
+<package xmlns="http://openebook.org/namespaces/oeb-package/1.0/" unique-identifier="{deHTML(R.url,True)}">
    <metadata>
       <dc-metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
          <dc:Format>ANSI/NISO Z39.86-2005</dc:Format>
          <dc:Language>{R.lang}</dc:Language>
          <dc:Date>{R.date}</dc:Date>
-         <dc:Publisher>{R.publisher}</dc:Publisher>
-         <dc:Title>{R.title}</dc:Title>
-         <dc:Identifier id="{R.url}"/>
-         <dc:Creator>{R.creator}</dc:Creator>
+         <dc:Publisher>{escape(R.publisher,True)}</dc:Publisher>
+         <dc:Title>{escape(R.title,True)}</dc:Title>
+         <dc:Identifier id="{deHTML(R.url,True)}"/>
+         <dc:Creator>{escape(R.creator,True)}</dc:Creator>
          <dc:Type>{"text" if hasFullText or not any(R.audioData) else "sound"}</dc:Type>
       </dc-metadata>
       <x-metadata>
          <meta name="dtb:multimediaType" content="{"audioFullText" if hasFullText else "audioNcc"}"/>
          <meta name="dtb:totalTime" content="{hmsTime(totalSecs)}"/>
          <meta name="dtb:multimediaContent" content="{','.join((['audio'] if any(R.audioData) else [])+(['text'] if hasFullText or not any(R.audioData) else [])+(['image'] if R.imageFiles else []))}"/>
-         <meta name="dtb:narrator" content="{deHTML(R.reader)}"/>
+         <meta name="dtb:narrator" content="{deHTML(R.reader,True)}"/>
          {'<meta name="dtb:audioFormat" content="MP3"/>' if any(R.audioData) else ''}
          <meta name="dtb:producedDate" content="{R.date}"/>
       </x-metadata>
@@ -1338,18 +1348,18 @@ class Run():
     else f'html lang="{R.lang}" xmlns="http://www.w3.org/1999/xhtml"'} xml:lang="{R.lang}">
     <head>
         {'<meta name="dt:version" content="1.0" />' if R.daisy3 else ''}
-        {f'<meta name="dc:Title" content="{deHTML(R.title)}"/>'
-    if R.daisy3 else f'<title>{R.title}</title>'}
-        {f'<meta name="dc:Creator" content="{deHTML(R.creator)}"/>' if R.daisy3 else ''}
-        {f'<meta name="dc:Publisher" content="{deHTML(R.publisher)}"/>' if R.daisy3 else ''}
+        {f'<meta name="dc:Title" content="{deHTML(R.title,True)}"/>'
+    if R.daisy3 else f'<title>{escape(R.title,True)}</title>'}
+        {f'<meta name="dc:Creator" content="{deHTML(R.creator,True)}"/>' if R.daisy3 else ''}
+        {f'<meta name="dc:Publisher" content="{deHTML(R.publisher,True)}"/>' if R.daisy3 else ''}
         {f'<meta name="dc:Date" content="{R.date}"/>' if R.daisy3 else ''}
         {f'<meta name="dc:Language" content="{R.lang}" />' if R.daisy3 else ''}
-        {f'<meta name="dc:identifier" content="{R.url}" />' if R.daisy3 else ''}
-        {f'<meta name="dtb:uid" content="{R.url}"/>' if R.daisy3 else '<meta content="text/html; charset=utf-8" http-equiv="content-type"/>'}
-        <meta name="generator" content="{generator}"/>
+        {f'<meta name="dc:identifier" content="{deHTML(R.url,True)}" />' if R.daisy3 else ''}
+        {f'<meta name="dtb:uid" content="{deHTML(R.url,True)}"/>' if R.daisy3 else '<meta content="text/html; charset=utf-8" http-equiv="content-type"/>'}
+        <meta name="generator" content="{deHTML(generator,True)}"/>
     </head>
     <{'book' if R.daisy3 else 'body'}>
-        {f'<frontmatter><doctitle>{R.title}</doctitle><docauthor>{R.creator}</docauthor></frontmatter><bodymatter>' if R.daisy3 else ''}
+        {f'<frontmatter><doctitle>{escape(R.title,True)}</doctitle><docauthor>{escape(R.creator)}</docauthor></frontmatter><bodymatter>' if R.daisy3 else ''}
 """+"\n".join(f"""{
 R.daisy3OpenLevelTags(tag,num,paras)}{
 '<p>' if addPbeforeTag(tag,num,paras) else ''
@@ -1397,7 +1407,7 @@ class PidsExtractor:
         if not t.name: # data or comment
             if t.PREFIX: pass # ignore comment, doctype etc
             elif addTo is not None: # collect text
-                addTo.append(str(t).replace('&','&amp;').replace('<','&lt;'))
+                addTo.append(escape(str(t)))
             return
         # ok, it's a tag:
         tag=tagRewrite.get(t.name,t.name)
@@ -1675,6 +1685,20 @@ def recodeMP3(dat:bytes, R:Run, hasMP3ext:bool=False) -> bytes:
     as suitable for DAISY, and returns the bytes
     of new MP3 data for putting into DAISY ZIP"""
 
+    if R.cache_recoded and R.cache and hasattr(R.cache,"get"):
+        key = f"{sha256(dat).hexdigest()}.mp3"
+        r = R.cache.cache.get_response(key)
+        if r: return r.content
+        from requests_cache import CachedResponse
+        def cacheAndRet(b):
+            R.cache.cache.save_response(CachedResponse(content=b), cache_key=key,expires=datetime.now(timezone.utc)+(timedelta(seconds=R.cache.expire_after) if isinstance(R.cache.expire_after,int) else R.cache.expire_after)) ; return b
+    elif R.cache_recoded and R.cache:
+        fn = f"{R.cache}{os.sep}recoded{os.sep}{sha256(dat).hexdigest()}{os.extsep}mp3"
+        if os.path.exists(fn): return open(fn,'rb').read()
+        def cacheAndRet(b):
+            Path(os.path.split(fn)[0]).mkdir(parents=True,exist_ok=True) ; open(fn,'wb').write(b) ; return b
+    else: cacheAndRet = lambda x:x
+
     if load_miniaudio_and_lameenc():
         # Preferred method: use these 2 libraries
         # (works with a range of input file types)
@@ -1687,7 +1711,7 @@ def recodeMP3(dat:bytes, R:Run, hasMP3ext:bool=False) -> bytes:
         enc.set_in_sample_rate(pcm.sample_rate)
         pcm=pcm.samples.tobytes() # save a bit of RAM: don't keep pcm object when we need only its bytes going forward
         mp3=enc.encode(pcm) # can take time
-        return mp3 + enc.flush()
+        return cacheAndRet(bytes(mp3 + enc.flush()))
 
     # Fallback method: use LAME external binary.
 
@@ -1704,7 +1728,7 @@ def recodeMP3(dat:bytes, R:Run, hasMP3ext:bool=False) -> bytes:
     del dat
     m = re.search(b'(?s)([0-9.]+) kHz, ([0-9]+).*?([0-9]+) bit',decodeJob.stderr)
     if not m: error("lame did not give expected format for frequency, channels and bits output")
-    return run(["lame","--quiet","-r","-s",
+    return cacheAndRet(bytes(run(["lame","--quiet","-r","-s",
                 m.group(1).decode('latin1')]+
                (['-a'] if m.group(2)==b'2' else [])+
                ['-m','m',
@@ -1713,7 +1737,7 @@ def recodeMP3(dat:bytes, R:Run, hasMP3ext:bool=False) -> bytes:
                 "--resample","44.1",
                 "-b","64",
                 "-q","0","-o","-"],
-               input=decodeJob.stdout,check=True,stdout=PIPE).stdout
+               input=decodeJob.stdout,check=True,stdout=PIPE).stdout))
 
 def fetch(url:str,
           cache = "cache", # not necessarily str
@@ -1807,9 +1831,6 @@ def fetch(url:str,
             raise HTTPError("",r.status_code,"unexpected HTTP code",{},None)
 
     # Fallback to our own filesystem-based code
-    # for quick command-line use if you want to
-    # manually manage the cache (delete parts of
-    # it by directory etc) :
     if cache:
       fn = re.sub('[%&?@*#{}<>!:+`=|$]', # these characters need to be removed on Windows's filesystem
                   '', # hope no misguided webmaster makes two URLs identical apart from those characters; if they do, please use a requests_cache session instead of this fallback code...
@@ -1947,12 +1968,19 @@ def hmsTime(secs:float) -> str:
 
     return f"{int(secs/3600)}:{int(secs/60)%60:02d}:{secs%60:06.3f}"
 
-def deHTML(t:str) -> str:
+def escape(t:str, detect:bool=False) -> str:
+    """Escape entities so it can be used in an XML tag.
+    If detect is True, try to detect if already present."""
+    if detect: return re.sub('&(?![a-zA-Z0-9#]+;)','&amp;',t).replace('<','&lt;')
+    else: return t.replace('&','&amp;').replace('<','&lt;')
+def deHTML(t:str, forMetadata:bool=False) -> str:
     """Remove HTML tags from t, collapse
     whitespace and escape quotes so it can be
-    included in an XML attribute"""
-
-    return re.sub(r'\s+',' ',re.sub('<[^>]*>','',t)).replace('"','&quot;').strip()
+    included in an XML attribute.
+    If for metadata, keeps angle brackets and
+    detects already escaped entities."""
+    t = re.sub(r'\s+',' ',t if forMetadata else re.sub('<[^>]*>','',t))
+    return escape(t,forMetadata).replace('"','&quot;').replace('>','&gt;').strip()
 
 def er_book_info(durations:list[float]) -> str:
     """Return the EasyReader book info.
